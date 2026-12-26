@@ -2,6 +2,7 @@
 
 from ultron.asia.identity import ASIAIdentity
 from ultron.asia.policy import ActionDecision, ActionRisk, ActionSpec, assess_action
+from ultron.asia.tasks import ASIATask, TaskEvent, TaskStatus
 from ultron.asia.privacy import (
     DataDecision,
     DataOperation,
@@ -21,4 +22,7 @@ __all__ = [
     "DataRequest",
     "DataSensitivity",
     "assess_data_request",
+    "ASIATask",
+    "TaskEvent",
+    "TaskStatus",
 ]
