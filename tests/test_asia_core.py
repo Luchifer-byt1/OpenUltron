@@ -11,6 +11,8 @@ from ultron.asia import (
     DataRequest,
     DataSensitivity,
     assess_data_request,
+    ASIATask,
+    TaskStatus,
 )
 
 
@@ -110,6 +112,48 @@ class PrivacyPolicyTests(unittest.TestCase):
     def test_empty_purpose_is_denied(self):
         request = DataRequest(DataSensitivity.PUBLIC, DataOperation.LOCAL_PROCESSING, " ")
         self.assertEqual(assess_data_request(request), DataDecision.DENY)
+
+class TaskLifecycleTests(unittest.TestCase):
+    def test_success_requires_running_task_and_explicit_result(self):
+        task = ASIATask("Prepare a project report")
+        with self.assertRaises(ValueError):
+            task.finish("done")
+        task.start()
+        task.complete_step("Read project files")
+        task.finish("Report prepared and saved")
+        report = task.report()
+        self.assertEqual(report["status"], TaskStatus.SUCCEEDED.value)
+        self.assertEqual(report["completed_steps"], ["Read project files"])
+        self.assertEqual(report["result_summary"], "Report prepared and saved")
+
+    def test_approval_denial_cancels_task(self):
+        task = ASIATask("Send a message")
+        task.start()
+        task.require_approval("Send message to the selected recipient")
+        task.resume_after_approval(approved=False)
+        self.assertEqual(task.status, TaskStatus.CANCELLED)
+
+    def test_approval_grant_resumes_task(self):
+        task = ASIATask("Send a message")
+        task.start()
+        task.require_approval("Send message to the selected recipient")
+        task.resume_after_approval(approved=True)
+        self.assertEqual(task.status, TaskStatus.RUNNING)
+
+    def test_failed_task_reports_failure_not_success(self):
+        task = ASIATask("Update a record")
+        task.start()
+        task.fail("The connected service was unavailable")
+        report = task.report()
+        self.assertEqual(report["status"], TaskStatus.FAILED.value)
+        self.assertEqual(report["result_summary"], "")
+        self.assertIn("unavailable", report["failure_reason"])
+
+    def test_terminal_task_cannot_be_cancelled_again(self):
+        task = ASIATask("Inspect a file")
+        task.cancel()
+        with self.assertRaises(ValueError):
+            task.cancel()
 
 
 if __name__ == "__main__":
