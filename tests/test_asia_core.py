@@ -6,6 +6,11 @@ from ultron.asia import (
     ActionRisk,
     ActionSpec,
     assess_action,
+    DataDecision,
+    DataOperation,
+    DataRequest,
+    DataSensitivity,
+    assess_data_request,
 )
 
 
@@ -83,6 +88,28 @@ class SupervisedAutonomyTests(unittest.TestCase):
             assess_action(action, granted_capabilities={"file:write"}),
             ActionDecision.REQUIRE_APPROVAL,
         )
+
+class PrivacyPolicyTests(unittest.TestCase):
+    def test_secret_cannot_be_saved_to_memory(self):
+        request = DataRequest(DataSensitivity.SECRET, DataOperation.PERSISTENT_MEMORY, "remember credential")
+        self.assertEqual(assess_data_request(request, user_approved=True), DataDecision.DENY)
+
+    def test_personal_data_external_processing_requires_approval(self):
+        request = DataRequest(DataSensitivity.PERSONAL, DataOperation.EXTERNAL_PROCESSING, "summarize document")
+        self.assertEqual(assess_data_request(request), DataDecision.REQUIRE_APPROVAL)
+        self.assertEqual(assess_data_request(request, user_approved=True), DataDecision.ALLOW)
+
+    def test_sensitive_personal_data_requires_approval_even_locally(self):
+        request = DataRequest(DataSensitivity.SENSITIVE_PERSONAL, DataOperation.LOCAL_PROCESSING, "analyze record")
+        self.assertEqual(assess_data_request(request), DataDecision.REQUIRE_APPROVAL)
+
+    def test_public_data_can_be_processed_externally(self):
+        request = DataRequest(DataSensitivity.PUBLIC, DataOperation.EXTERNAL_PROCESSING, "answer public question")
+        self.assertEqual(assess_data_request(request), DataDecision.ALLOW)
+
+    def test_empty_purpose_is_denied(self):
+        request = DataRequest(DataSensitivity.PUBLIC, DataOperation.LOCAL_PROCESSING, " ")
+        self.assertEqual(assess_data_request(request), DataDecision.DENY)
 
 
 if __name__ == "__main__":
