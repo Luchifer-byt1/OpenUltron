@@ -10,3 +10,11 @@ __all__ = [
     "ActionSpec",
     "assess_action",
 ]
+
+from ultron.asia.privacy import (
+    DataDecision,
+    DataOperation,
+    DataRequest,
+    DataSensitivity,
+    assess_data_request,
+)
