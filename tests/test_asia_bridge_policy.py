@@ -1,11 +1,11 @@
-import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from asia_bridge.bridge import BridgeError, MAX_TASK_CHARS, Task
+from asia_bridge import bridge
+from asia_bridge.bridge import BridgeError, Task
 
 
 class TaskTests(unittest.TestCase):
@@ -24,19 +24,14 @@ class TaskTests(unittest.TestCase):
 
 class WorkspacePolicyTests(unittest.TestCase):
     def test_missing_token_is_denied(self):
-        with patch.dict(os.environ, {"ASIA_BRIDGE_TOKEN": "", "ASIA_WORKSPACE": ""}, clear=False):
-            from asia_bridge import bridge
+        with patch.object(bridge, "TOKEN", ""), patch.object(bridge, "WORKSPACE", Path(".")):
             with self.assertRaises(BridgeError):
                 bridge.Bridge()
 
     def test_branch_must_be_asia_dev(self):
         with tempfile.TemporaryDirectory() as directory:
             subprocess.run(["git", "init", "-b", "main", directory], check=True, capture_output=True)
-            with patch.dict(os.environ, {
-                "ASIA_BRIDGE_TOKEN": "x" * 48,
-                "ASIA_WORKSPACE": directory,
-            }, clear=False):
-                from asia_bridge import bridge
+            with patch.object(bridge, "TOKEN", "x" * 48), patch.object(bridge, "WORKSPACE", Path(directory).resolve()):
                 with self.assertRaisesRegex(BridgeError, "asia-dev"):
                     bridge.Bridge()
 
