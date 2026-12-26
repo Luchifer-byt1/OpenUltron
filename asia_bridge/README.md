@@ -7,7 +7,7 @@ This is a local-only bridge between an HTTP client and the Codex App Server JSON
 - Windows 11 (or another supported OS)
 - Python 3.11+
 - Git
-- A complete, packaged Codex CLI available as an executable
+- Node.js/npm and a complete, packaged Codex CLI available as an executable
 - OpenUltron checkout on branch \`asia-dev\`
 
 ## Safety defaults
@@ -20,7 +20,25 @@ This is a local-only bridge between an HTTP client and the Codex App Server JSON
 - Does not expose an endpoint to run arbitrary shell commands.
 - Does not push, merge, or modify Git branch refs.
 
-## Configure in PowerShell
+## Install and start on Windows
+
+The Codex session embedded in ChatGPT is not the same executable as a local Windows Codex CLI. The earlier `codex` command was available only inside the hosted Codex environment. To run this local bridge, install the official CLI in Windows PowerShell (requires Node.js/npm), then authenticate:
+
+\`\`\`powershell
+npm install -g @openai/codex
+codex --version
+codex login
+\`\`\`
+
+Open a new PowerShell window after installation. Check out the repository branch `asia-dev`, open PowerShell at the repository root, and start the bridge with:
+
+\`\`\`powershell
+.\\Start-ASIA-Bridge.ps1
+\`\`\`
+
+The launcher checks Python, Git branch, and local Codex CLI, then generates a temporary bearer token for that PowerShell session. It does not install software or change Windows ACLs.
+
+## Manual configuration
 
 Run from the repository root. Replace the workspace path with the actual folder on your computer.
 
