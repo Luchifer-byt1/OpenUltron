@@ -46,6 +46,7 @@ class CodexProcess:
         self._pending: dict[int, queue.Queue[dict[str, Any]]] = {}
         self.events: deque[dict[str, Any]] = deque(maxlen=500)
         self._event_lock = threading.Lock()
+        self._event_seq = 0
         self._reader: threading.Thread | None = None
 
     def start(self) -> None:
@@ -106,9 +107,18 @@ class CodexProcess:
             waiter.put({"error": {"message": "App Server process exited"}})
 
     def _record(self, event: dict[str, Any]) -> None:
-        event = {"received_at": time.time(), **event}
         with self._event_lock:
+            self._event_seq += 1
+            event = {"seq": self._event_seq, "received_at": time.time(), **event}
             self.events.append(event)
+
+    def events_after(self, sequence: int) -> list[dict[str, Any]]:
+        with self._event_lock:
+            return [event for event in self.events if event.get("seq", 0) > sequence]
+
+    def event_cursor(self) -> int:
+        with self._event_lock:
+            return self._event_seq
 
     def _write(self, msg: dict[str, Any]) -> None:
         if not self.proc or not self.proc.stdin or self.proc.poll() is not None:
@@ -183,6 +193,7 @@ class Bridge:
         self.client = CodexProcess(WORKSPACE)
         self.tasks: dict[str, Task] = {}
         self.lock = threading.RLock()
+        self.task_lock = threading.Lock()
 
     def _verify_workspace(self) -> None:
         git = subprocess.run(
@@ -213,6 +224,11 @@ class Bridge:
         return task
 
     def _run_task(self, task: Task) -> None:
+        # Serialize turns until event routing is proven safe for concurrent threads.
+        with self.task_lock:
+            self._run_task_serial(task)
+
+    def _run_task_serial(self, task: Task) -> None:
         try:
             task.status = "starting"
             self.ensure_started()
@@ -223,6 +239,7 @@ class Bridge:
                 raise BridgeError("App Server did not return a thread ID.")
             task.status = "running"
             task.add({"type": "thread_started", "thread_id": task.thread_id})
+            event_cursor = self.client.event_cursor()
             turn = self.client.request("turn/start", {
                 "threadId": task.thread_id,
                 "cwd": str(WORKSPACE),
@@ -231,11 +248,13 @@ class Bridge:
             task.turn_id = turn.get("turn", {}).get("id") or turn.get("id")
             deadline = time.time() + TASK_TIMEOUT
             while time.time() < deadline:
-                with self.client._event_lock:
-                    events = list(self.client.events)
+                events = self.client.events_after(event_cursor)
                 for event in events:
+                    event_cursor = max(event_cursor, int(event.get("seq", event_cursor)))
+                    params = event.get("params", {})
+                    if params.get("threadId") not in (None, task.thread_id):
+                        continue
                     if event.get("method") == "turn/completed":
-                        params = event.get("params", {})
                         turn_obj = params.get("turn", {})
                         if task.turn_id and turn_obj.get("id") != task.turn_id:
                             continue
